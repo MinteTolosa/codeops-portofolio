@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
 	"net/http"
 )
@@ -13,7 +14,22 @@ func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 	dishes, err := app.dishes.All()
 	if err != nil {
 		app.logger.Println(err)
-		writeError(w, http.StatusInternalServerError, "internal error")
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	fastingOnly := r.URL.Query().Get("fasting") == "true"
+	sortBy := r.URL.Query().Get("sort")
+
+	dishes, err = menu.FilterAndSort(dishes, fastingOnly, sortBy)
+	if errors.Is(err, menu.ErrInvalidSort) {
+		writeError(w, http.StatusBadRequest, "invalid sort option")
+		return
+	}
+
+	if err != nil {
+		app.logger.Println(err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
 
