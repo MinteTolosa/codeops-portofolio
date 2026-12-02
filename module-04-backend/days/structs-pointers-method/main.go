@@ -96,7 +96,7 @@ func main() {
 
 	fmt.Println(order1.Paid)
 
-	//calling the method that receives a pointer
+	//calling the method tha-t receives a pointer
 
 	order.AddItem(Dish{
     	Name: "Shiro",
