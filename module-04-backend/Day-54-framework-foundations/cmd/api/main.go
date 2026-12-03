@@ -12,9 +12,14 @@ import (
 func main() {
 	logger := log.New(os.Stdout, "", log.LstdFlags)
 
+	dishStore, err := menu.NewFileStore("data/dishes.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	app := &application{
 		logger: logger,
-		dishes: menu.NewMemoryStore(),
+		dishes: dishStore,
 	}
 
 	addr := os.Getenv("API_ADDR")
