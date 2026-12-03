@@ -1,0 +1,53 @@
+### 1. Health Check
+GET http://localhost:8080/health
+
+### 2. Get All Menu Dishes
+GET http://localhost:8080/menu
+
+### 3. Get One Menu Dish
+GET http://localhost:8080/menu/d2
+
+### 4. Place an Order
+POST http://localhost:8080/orders
+Content-Type: application/json
+
+{
+  "customer_phone": "0912345678",
+  "delivery_area": "Bole",
+  "items": [
+    {
+      "dish_id": "d2",
+      "quantity": 2
+    }
+  ]
+}
+
+### Create a valid order
+POST http://localhost:8080/orders
+Content-Type: application/json
+
+{
+  "area": "Bole",
+  "phone": "0911223344",
+  "dish_ids": ["d1", "d2", "d4"]
+}
+
+### Test an unknown dish
+POST http://localhost:8080/orders
+Content-Type: application/json
+
+{
+  "area": "Bole",
+  "phone": "0911223344",
+  "dish_ids": ["unknown-id"]
+}
+
+### Test an unserved area
+POST http://localhost:8080/orders
+Content-Type: application/json
+
+{
+  "area": "Ayat",
+  "phone": "0911223344",
+  "dish_ids": ["d1"]
+}
