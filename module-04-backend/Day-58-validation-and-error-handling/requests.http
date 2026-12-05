@@ -1,0 +1,48 @@
+### 1. Health Check
+GET http://localhost:8080/v1/health
+
+### 2. Get All Dishes (Default Pagination)
+GET http://localhost:8080/v1/dishes
+
+### 3. Get First 3 Dishes
+GET http://localhost:8080/v1/dishes?page=1&limit=3
+
+### 4. Get Second Page
+GET http://localhost:8080/v1/dishes?page=2&limit=3
+
+### 5. Get One Dish
+GET http://localhost:8080/v1/dishes/d2
+
+### 6. Filter Fasting Dishes
+GET http://localhost:8080/v1/dishes?fasting=true
+
+### 7. Sort by Price (Lowest First)
+GET http://localhost:8080/v1/dishes?sort=price
+
+### 8. Sort by Price (Highest First)
+GET http://localhost:8080/v1/dishes?sort=-price
+
+### 9. Combine Filter, Sort and Pagination
+GET http://localhost:8080/v1/dishes?fasting=true&sort=price&page=1&limit=2
+
+### 10. Invalid Page
+GET http://localhost:8080/v1/dishes?page=0
+
+### 11. Maximum Limit Test
+GET http://localhost:8080/v1/dishes?limit=1000
+
+### 12. Invalid Page Value
+GET http://localhost:8080/v1/dishes?page=abc
+
+### 13. Place an Order
+POST http://localhost:8080/v1/orders
+Content-Type: application/json
+
+{
+  "area": "Bole",
+  "phone": "0911223344",
+  "dish_ids": ["d1", "d2", "d4"]
+}
+
+### 14. Get an Order
+GET http://localhost:8080/v1/orders/REPLACE_WITH_ORDER_ID
