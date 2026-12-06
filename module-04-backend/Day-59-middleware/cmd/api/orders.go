@@ -1,0 +1,206 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/MinteTolosa/addis-eats-backend/internal/delivery"
+	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
+	"github.com/MinteTolosa/addis-eats-backend/internal/order"
+	"github.com/MinteTolosa/addis-eats-backend/internal/validator"
+)
+
+type createOrderRequest struct {
+	Area    string   `json:"area"`
+	Phone   string   `json:"phone"`
+	DishIDs []string `json:"dish_ids"`
+}
+
+func (in *createOrderRequest) Normalise() {
+	phone := strings.NewReplacer(" ", "", "-", "").Replace(in.Phone)
+
+	if strings.HasPrefix(phone, "+251") {
+		phone = "0" + strings.TrimPrefix(phone, "+251")
+	} else if strings.HasPrefix(phone, "251") {
+		phone = "0" + strings.TrimPrefix(phone, "251")
+	}
+
+	in.Phone = phone
+	in.Area = strings.TrimSpace(in.Area)
+}
+
+func (in createOrderRequest) Validate(v *validator.Validator) {
+	v.Check(in.Phone != "", "phone", "must be provided")
+
+	v.Check(
+		validator.Matches(in.Phone, validator.PhoneRx),
+		"phone",
+		"must be a valid TeleBirr number",
+	)
+
+	v.Check(in.Area != "", "area", "must be provided")
+
+	v.Check(
+		validator.In(in.Area, delivery.ServedAreas...),
+		"area",
+		"must be a served delivery area",
+	)
+
+	v.Check(len(in.DishIDs) > 0, "dish_ids", "must not be empty")
+
+	v.Check(
+		len(in.DishIDs) <= 50,
+		"dish_ids",
+		"must not contain more than 50 items",
+	)
+
+	v.Check(
+		validator.Unique(in.DishIDs),
+		"dish_ids",
+		"must not contain duplicates",
+	)
+}
+
+type updateOrderRequest struct {
+	Status *string `json:"status"`
+}
+
+func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
+	id, err := readID(r)
+	if err != nil {
+		app.notFound(w, "the requested resource was not found")
+		return
+	}
+
+	o, err := app.orders.ByID(id)
+	if err != nil {
+		app.handleError(w, err)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, envelope{"data": o})
+}
+
+func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
+
+	var in createOrderRequest
+
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(&in); err != nil {
+		app.badRequest(w, "malformed JSON body")
+		return
+	}
+
+	in.Normalise()
+
+	v := validator.New()
+	in.Validate(v)
+
+	if !v.Valid() {
+		app.handleError(w, &validator.Error{
+			Fields: v.Errors,
+		})
+		return
+	}
+
+	items := make([]menu.Dish, 0, len(in.DishIDs))
+	unknownDishIDs := make([]string, 0)
+
+	for _, id := range in.DishIDs {
+		d, err := app.dishes.ByID(id)
+
+		if err != nil {
+			if err == menu.ErrNotFound {
+				unknownDishIDs = append(unknownDishIDs, id)
+				continue
+			}
+
+			app.handleError(w, err)
+			return
+		}
+
+		items = append(items, d)
+	}
+
+	if len(unknownDishIDs) > 0 {
+		app.handleError(w, &validator.Error{
+			Fields: map[string]string{
+				"dish_ids": "contains unknown dish IDs: " +
+					strings.Join(unknownDishIDs, ", "),
+			},
+		})
+		return
+	}
+
+	o := order.New(in.Area, in.Phone, items)
+
+	if _, err := o.TotalSantim(); err != nil {
+		app.handleError(w, &validator.Error{
+			Fields: map[string]string{
+				"total": "the order total is invalid",
+			},
+		})
+		return
+	}
+
+	if err := app.orders.Create(&o); err != nil {
+		app.handleError(w, err)
+		return
+	}
+
+	w.Header().Set("Location", "/v1/orders/"+o.ID)
+	writeJSON(w, http.StatusOK, envelope{"data": o})
+}
+
+func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
+	id, err := readID(r)
+	if err != nil {
+		app.notFound(w, "the requested resource was not found")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
+
+	var in updateOrderRequest
+
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(&in); err != nil {
+		app.badRequest(w, "malformed JSON body")
+		return
+	}
+
+	if in.Status == nil {
+		app.handleError(w, &validator.Error{
+			Fields: map[string]string{
+				"status": "must be provided",
+			},
+		})
+		return
+	}
+
+	newStatus, err := order.ParseStatus(*in.Status)
+	if err != nil {
+		app.handleError(w, &validator.Error{
+			Fields: map[string]string{
+				"status": "must be a valid order status",
+			},
+		})
+		return
+	}
+
+	updatedOrder, err := app.orders.UpdateStatus(id, newStatus)
+	if err != nil {
+		app.handleError(w, err)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, envelope{"data": updatedOrder})
+}
