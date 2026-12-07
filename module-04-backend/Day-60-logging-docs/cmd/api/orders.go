@@ -66,6 +66,15 @@ type updateOrderRequest struct {
 	Status *string `json:"status"`
 }
 
+// @Summary		Get an order
+// @Description	Returns order details using its ID.
+// @Tags			orders
+// @Produce		json
+// @Param			id	path		string	true	"Order ID"
+// @Success		200	{object}	OrderResponse
+// @Failure		404	{object}	ErrorResponse
+// @Failure		500	{object}	ErrorResponse
+// @Router			/v1/orders/{id} [get]
 func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 	id, err := readID(r)
 	if err != nil {
@@ -83,6 +92,18 @@ func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, envelope{"data": o})
 }
 
+// @Summary		Create an order
+// @Description	Creates a food delivery order. The phone number is normalized before validation.
+// @Tags			orders
+// @Accept			json
+// @Produce		json
+// @Param			request	body		createOrderRequest	true	"Order details"
+// @Success		200		{object}	OrderResponse
+// @Failure		400		{object}	ErrorResponse
+// @Failure		404		{object}	ErrorResponse
+// @Failure		422		{object}	ValidationErrorResponse
+// @Failure		500		{object}	ErrorResponse
+// @Router			/v1/orders [post]
 func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
 
@@ -157,6 +178,20 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, envelope{"data": o})
 }
 
+// @Summary		Update order status
+// @Description	Changes an order to a valid status, provided the transition is allowed.
+// @Tags			orders
+// @Accept			json
+// @Produce		json
+// @Param			id		path		string				true	"Order ID"
+// @Param			request	body		updateOrderRequest	true	"New order status"
+// @Success		200		{object}	OrderResponse
+// @Failure		400		{object}	ErrorResponse
+// @Failure		404		{object}	ErrorResponse
+// @Failure		409		{object}	ErrorResponse
+// @Failure		422		{object}	ValidationErrorResponse
+// @Failure		500		{object}	ErrorResponse
+// @Router			/v1/orders/{id} [patch]
 func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 	id, err := readID(r)
 	if err != nil {

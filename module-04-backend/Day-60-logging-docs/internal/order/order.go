@@ -3,10 +3,11 @@ package order
 import (
 	"encoding/json"
 	"errors"
-	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
-	"github.com/google/uuid"
 	"log/slog"
 	"time"
+
+	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
+	"github.com/google/uuid"
 )
 
 var ErrUnservedArea = errors.New("delivery area not served")

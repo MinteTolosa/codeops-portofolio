@@ -8,6 +8,19 @@ import (
 	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
 )
 
+// @Summary		List dishes
+// @Description	Returns a paginated list of dishes, with optional fasting and sorting filters.
+// @Tags			dishes
+// @Produce		json
+// @Param			page	query		int		false	"Page number"								default(1)	minimum(1)
+// @Param			limit	query		int		false	"Number of dishes per page; maximum 100"	default(20)	minimum(1)	maximum(100)
+// @Param			fasting	query		bool	false	"Filter by fasting status"
+// @Param			sort	query		string	false	"Sort field"	Enums(name,price,-price)	default(name)
+// @Success		200		{object}	DishListResponse
+// @Success		304		"Not modified"
+// @Failure		400		{object}	ErrorResponse
+// @Failure		500		{object}	ErrorResponse
+// @Router			/v1/dishes [get]
 func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
 
@@ -99,6 +112,15 @@ func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 	writeJSONWithETag(w, r, http.StatusOK, response)
 }
 
+// @Summary		Get a dish
+// @Description	Returns one dish using its ID.
+// @Tags			dishes
+// @Produce		json
+// @Param			id	path		string	true	"Dish ID"
+// @Success		200	{object}	DishResponse
+// @Failure		404	{object}	ErrorResponse
+// @Failure		500	{object}	ErrorResponse
+// @Router			/v1/dishes/{id} [get]
 func (app *application) showDish(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 

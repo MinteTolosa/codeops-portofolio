@@ -1,6 +1,11 @@
 package main
 
-import "net/http"
+import (
+	"net/http"
+
+	_ "github.com/MinteTolosa/addis-eats-backend/docs"
+	httpSwagger "github.com/swaggo/http-swagger"
+)
 
 type middleware func(http.Handler) http.Handler
 
@@ -13,7 +18,10 @@ func chain(h http.Handler, m ...middleware) http.Handler {
 }
 
 func (app *application) routes() http.Handler {
+
 	mux := http.NewServeMux()
+
+	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 
 	mux.HandleFunc("GET /v1/health", app.health)
 

@@ -1,3 +1,9 @@
+// @title			Addis Eats API
+// @version		1.0
+// @description	REST API for the Addis Eats food delivery application.
+// @host			localhost:8080
+// @BasePath		/
+
 package main
 
 import (
