@@ -12,9 +12,10 @@ var ErrInvalidCredentials = errors.New("invalid phone or password")
 const dummyPassword = "dummy-password-for-timing-protection"
 
 type Service struct {
-	users     *user.Store
-	secret    []byte
-	dummyHash []byte
+	users        *user.Store
+	secret       []byte
+	dummyHash    []byte
+	refreshStore *RefreshStore
 }
 
 func NewService(users *user.Store, secret []byte) (*Service, error) {
@@ -35,9 +36,10 @@ func NewService(users *user.Store, secret []byte) (*Service, error) {
 	}
 
 	return &Service{
-		users:     users,
-		secret:    secret,
-		dummyHash: dummyHash,
+		users:        users,
+		secret:       secret,
+		dummyHash:    dummyHash,
+		refreshStore: NewRefreshStore(),
 	}, nil
 }
 
@@ -60,4 +62,41 @@ func (s *Service) Login(
 	}
 
 	return NewAccessToken(u.ID, u.Role, s.secret)
+}
+
+func (s *Service) LoginWithRefresh(phone user.Phone, password string,
+) (string, string, error) {
+	accessToken, err := s.Login(phone, password)
+	if err != nil {
+		return "", "", err
+	}
+
+	u, err := s.users.ByPhone(phone)
+	if err != nil {
+		return "", "", ErrInvalidCredentials
+	}
+
+	refreshToken, err := s.refreshStore.Create(u.ID, u.Role)
+	if err != nil {
+		return "", "", err
+	}
+
+	return accessToken, refreshToken, nil
+}
+
+func (s *Service) Refresh(
+	oldRefreshToken string,
+) (string, string, error) {
+	newRefreshToken, userID, role, err :=
+		s.refreshStore.Rotate(oldRefreshToken)
+	if err != nil {
+		return "", "", err
+	}
+
+	accessToken, err := NewAccessToken(userID, role, s.secret)
+	if err != nil {
+		return "", "", err
+	}
+
+	return accessToken, newRefreshToken, nil
 }

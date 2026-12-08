@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/MinteTolosa/addis-eats-backend/internal/user"
@@ -55,4 +56,37 @@ func NewAccessToken(
 	)
 
 	return token.SignedString(secret)
+}
+
+func (s *Service) ParseAccessToken(rawToken string) (*AccessClaims, error) {
+	claims := &AccessClaims{}
+
+	token, err := jwt.ParseWithClaims(
+		rawToken,
+		claims,
+		func(token *jwt.Token) (any, error) {
+			return s.secret, nil
+		},
+		jwt.WithValidMethods([]string{"HS256"}),
+		jwt.WithIssuer(Issuer),
+		jwt.WithAudience(Audience),
+		jwt.WithExpirationRequired(),
+	)
+
+	// if err != nil || token == nil || !token.Valid {
+	// 	return nil, errors.New("invalid access token")
+	// }
+	if err != nil {
+		return nil, fmt.Errorf("parse access token: %w", err)
+	}
+
+	if token == nil || !token.Valid {
+		return nil, errors.New("invalid access token")
+	}
+
+	if claims.Subject == "" || claims.Role == "" {
+		return nil, errors.New("invalid access token claims")
+	}
+
+	return claims, nil
 }
