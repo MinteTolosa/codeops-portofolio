@@ -16,6 +16,21 @@ const (
 	loggerKey    contextKey = "logger"
 )
 
+type requestLogMetadata struct {
+	Role string
+}
+
+type requestLogMetadataKey struct{}
+
+func requestRoleFrom(r *http.Request) string {
+	metadata, ok := r.Context().Value(requestLogMetadataKey{}).(*requestLogMetadata)
+	if !ok || metadata == nil || metadata.Role == "" {
+		return "anonymous"
+	}
+
+	return metadata.Role
+}
+
 func requestIDFrom(r *http.Request) string {
 	id, ok := r.Context().Value(requestIDKey).(string)
 	if !ok {
@@ -79,6 +94,10 @@ func (app *application) requestID(next http.Handler) http.Handler {
 
 		requestLogger := app.logger.With("request_id", id)
 		ctx = context.WithValue(ctx, loggerKey, requestLogger)
+		metadata := &requestLogMetadata{
+			Role: "anonymous",
+		}
+		ctx = context.WithValue(ctx, requestLogMetadataKey{}, metadata)
 
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -106,6 +125,7 @@ func (app *application) logRequest(next http.Handler) http.Handler {
 			"status", sw.status,
 			"duration_ms", time.Since(start).Milliseconds(),
 			"bytes", sw.written,
+			"role", requestRoleFrom(r),
 		)
 	})
 }

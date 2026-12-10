@@ -44,9 +44,11 @@ func (app *application) handleError(w http.ResponseWriter, r *http.Request, err 
 			"area": "must be a served delivery area",
 		})
 
-	case errors.Is(err, menu.ErrNotFound),
-		errors.Is(err, order.ErrNotFound):
+	case errors.Is(err, menu.ErrNotFound):
 		app.notFound(w, "resource not found")
+
+	case errors.Is(err, order.ErrNotFound):
+		app.notFound(w, "the requested resource was not found")
 
 	case errors.Is(err, order.ErrInvalidTransition):
 		app.conflict(w, "that transition is not allowed")

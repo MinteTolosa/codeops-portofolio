@@ -31,7 +31,7 @@ type config struct {
 type application struct {
 	config      config
 	logger      *slog.Logger
-	dishes      menu.DishReader
+	dishes      menu.DishStore
 	orders      order.Store
 	authService *auth.Service
 }

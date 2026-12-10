@@ -57,6 +57,9 @@ func (app *application) requireAuth(next http.Handler) http.Handler {
 			authenticatedUserKey{},
 			u,
 		)
+		if metadata, ok := r.Context().Value(requestLogMetadataKey{}).(*requestLogMetadata); ok {
+			metadata.Role = string(u.Role)
+		}
 
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

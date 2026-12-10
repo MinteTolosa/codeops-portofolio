@@ -34,6 +34,8 @@ func (app *application) routes() http.Handler {
 
 	mux.HandleFunc("GET /v1/dishes", app.listDishes)
 	mux.HandleFunc("GET /v1/dishes/{id}", app.showDish)
+	mux.Handle("POST /v1/dishes", role(app.createDish, user.RoleRestaurant))
+	mux.Handle("PATCH /v1/dishes/{id}", role(app.updateDish, user.RoleRestaurant))
 
 	mux.Handle("POST /v1/orders", role(app.createOrder, user.RoleCustomer))
 

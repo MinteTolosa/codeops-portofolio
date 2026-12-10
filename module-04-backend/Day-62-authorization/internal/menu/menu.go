@@ -6,10 +6,11 @@ import (
 )
 
 type Dish struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	PriceSantim int    `json:"price_santim"`
-	IsFasting   bool   `json:"is_fasting"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	PriceSantim  int    `json:"price_santim"`
+	IsFasting    bool   `json:"is_fasting"`
+	RestaurantID string `json:"restaurant_id"`
 }
 
 type DishReader interface {
@@ -17,6 +18,18 @@ type DishReader interface {
 	ByID(id string) (Dish, error)
 	Page(query Query, page, limit int) ([]Dish, int, error)
 }
+
+type DishWriter interface {
+	Create(dish Dish) error
+	Update(dish Dish) error
+}
+
+type DishStore interface {
+	DishReader
+	DishWriter
+}
+
+var ErrAlreadyExists = errors.New("dish already exists")
 
 type Query struct {
 	Fasting *bool

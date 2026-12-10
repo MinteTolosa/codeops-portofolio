@@ -7,6 +7,7 @@ import (
 
 type fileStore struct {
 	dishes []Dish
+	path   string
 }
 
 func NewFileStore(path string) (*fileStore, error) {
@@ -24,6 +25,7 @@ func NewFileStore(path string) (*fileStore, error) {
 
 	return &fileStore{
 		dishes: dishes,
+		path:   path,
 	}, nil
 }
 
@@ -53,3 +55,49 @@ func (s *fileStore) Page(query Query, page, limit int) ([]Dish, int, error) {
 }
 
 var _ DishReader = (*fileStore)(nil)
+
+func (s *fileStore) save() error {
+	data, err := json.MarshalIndent(s.dishes, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(s.path, data, 0644)
+}
+
+func (s *fileStore) Create(dish Dish) error {
+	for _, existing := range s.dishes {
+		if existing.ID == dish.ID {
+			return ErrAlreadyExists
+		}
+	}
+
+	s.dishes = append(s.dishes, dish)
+
+	if err := s.save(); err != nil {
+		s.dishes = s.dishes[:len(s.dishes)-1]
+		return err
+	}
+
+	return nil
+}
+
+func (s *fileStore) Update(dish Dish) error {
+	for i, existing := range s.dishes {
+		if existing.ID == dish.ID {
+			oldDish := s.dishes[i]
+			s.dishes[i] = dish
+
+			if err := s.save(); err != nil {
+				s.dishes[i] = oldDish
+				return err
+			}
+
+			return nil
+		}
+	}
+
+	return ErrNotFound
+}
+
+var _ DishStore = (*fileStore)(nil)

@@ -6,6 +6,8 @@ import (
 )
 
 var ErrNotFound = errors.New("order not found")
+var ErrAlreadyAssigned = errors.New("order already has a courier")
+var ErrInvalidCourier = errors.New("courier ID must be provided")
 
 type Filter struct {
 	UserID       string
@@ -18,11 +20,38 @@ type Store interface {
 	ByID(id string) (Order, error)
 	UpdateStatus(id string, status Status) (Order, error)
 	List(filter Filter) ([]Order, int, error)
+	AssignCourier(id, courierID string) (Order, error)
 }
 
 type MemoryStore struct {
 	mu     sync.RWMutex
 	orders map[string]Order
+}
+
+func (m *MemoryStore) AssignCourier(
+	id string,
+	courierID string,
+) (Order, error) {
+	if courierID == "" {
+		return Order{}, ErrInvalidCourier
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	o, exists := m.orders[id]
+	if !exists {
+		return Order{}, ErrNotFound
+	}
+
+	if o.CourierID != "" {
+		return Order{}, ErrAlreadyAssigned
+	}
+
+	o.CourierID = courierID
+	m.orders[id] = o
+
+	return o, nil
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -51,8 +80,6 @@ func (m *MemoryStore) ByID(id string) (Order, error) {
 	return o, nil
 }
 
-// validTransition checks whether an order can move
-// from its current status to the requested status.
 func validTransition(current, next Status) bool {
 	switch current {
 	case StatusPlaced:

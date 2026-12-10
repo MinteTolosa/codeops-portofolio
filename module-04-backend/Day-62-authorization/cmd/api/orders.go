@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -107,15 +108,18 @@ func (app *application) listOrders(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// @Summary		Get an order
-// @Description	Returns order details using its ID.
-// @Tags			orders
-// @Produce		json
-// @Param			id	path		string	true	"Order ID"
-// @Success		200	{object}	OrderResponse
-// @Failure		404	{object}	ErrorResponse
-// @Failure		500	{object}	ErrorResponse
-// @Router			/v1/orders/{id} [get]
+// @Summary Get an order
+// @Description Returns order details using its ID.
+// @Tags orders
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Order ID"
+// @Success 200 {object} OrderResponse
+// @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /v1/orders/{id} [get]
 func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 	id, err := readID(r)
 	if err != nil {
@@ -140,20 +144,21 @@ func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, envelope{"data": o})
 }
 
-// @Summary		Create an order
-// @Description	Creates a food delivery order. The phone number is normalized before validation.
-// @Tags			orders
-// @Accept			json
-// @Produce		json
-// @Param			request	body		createOrderRequest	true	"Order details"
-// @Success		200		{object}	OrderResponse
-// @Failure		400		{object}	ErrorResponse
-// @Failure		404		{object}	ErrorResponse
-// @Failure		422		{object}	ValidationErrorResponse
-// @Failure		500		{object}	ErrorResponse
-// @Router			/v1/orders [post]
+// / @Summary Create an order
+// @Description Creates a food delivery order. The phone number is normalized before validation.
+// @Tags orders
+// @Accept json
+// @Produce json
 // @Security BearerAuth
+// @Param request body createOrderRequest true "Order details"
+// @Success 201 {object} OrderResponse
+// @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 422 {object} ValidationErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /v1/orders [post]
 func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
 
@@ -181,6 +186,7 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]menu.Dish, 0, len(in.DishIDs))
 	unknownDishIDs := make([]string, 0)
+	restaurantID := ""
 
 	for _, id := range in.DishIDs {
 		d, err := app.dishes.ByID(id)
@@ -192,6 +198,18 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 			}
 
 			app.handleError(w, r, err)
+			return
+		}
+
+		if d.RestaurantID == "" {
+			app.serverError(w, r, errors.New("dish has no restaurant owner"))
+			return
+		}
+
+		if restaurantID == "" {
+			restaurantID = d.RestaurantID
+		} else if restaurantID != d.RestaurantID {
+			app.badRequest(w, "an order cannot contain dishes from different restaurants")
 			return
 		}
 
@@ -209,8 +227,8 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	o := order.New(in.Area, in.Phone, items)
-	// The authenticated user ID comes from the verified JWT.
 	o.UserID = currentUser(r).ID
+	o.RestaurantID = restaurantID
 
 	if _, err := o.TotalSantim(); err != nil {
 		app.handleError(w, r, &validator.Error{
@@ -230,22 +248,23 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, envelope{"data": o})
 }
 
-// @Summary		Update order status
-// @Description	Changes an order to a valid status, provided the transition is allowed.
-// @Tags			orders
-// @Accept			json
-// @Produce		json
-// @Param			id		path		string				true	"Order ID"
-// @Param			request	body		updateOrderRequest	true	"New order status"
-// @Success		200		{object}	OrderResponse
-// @Failure		400		{object}	ErrorResponse
-// @Failure		404		{object}	ErrorResponse
-// @Failure		409		{object}	ErrorResponse
-// @Failure		422		{object}	ValidationErrorResponse
-// @Failure		500		{object}	ErrorResponse
-// @Router			/v1/orders/{id} [patch]
+// @Summary Update order status
+// @Description Changes an order to a valid status, provided the transition is allowed.
+// @Tags orders
+// @Accept json
+// @Produce json
 // @Security BearerAuth
+// @Param id path string true "Order ID"
+// @Param request body updateOrderRequest true "New order status"
+// @Success 200 {object} OrderResponse
+// @Failure 400 {object} ErrorResponse
 // @Failure 401 {object} ErrorResponse
+// @Failure 403 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
+// @Failure 422 {object} ValidationErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Router /v1/orders/{id} [patch]
 func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 	id, err := readID(r)
 	if err != nil {
