@@ -1,0 +1,12 @@
+
+
+[
+    {"id": "d1", "name": "Doro Wat", "price_santim": 65000, "is_fasting": false, "restaurant_id": "u-Minte"},
+	{"id": "d2", "name": "Shiro", "price_santim": 25000, "is_fasting": true, "restaurant_id": "u-Minte"},
+	{"id": "d3", "name": "Kitfo", "price_santim": 55000, "is_fasting": false, "restaurant_id": "u-Minte"},
+	{"id": "d4", "name": "Misir Wat", "price_santim": 22000, "is_fasting": true, "restaurant_id": "u-Minte"},
+	{"id": "d5", "name": "Tibs", "price_santim": 48000, "is_fasting": false, "restaurant_id": "u-Minte"},
+	{"id": "d6", "name": "Gomen", "price_santim": 18000, "is_fasting": true, "restaurant_id": "u-Minte"},
+	{"id": "d7", "name": "Firfir", "price_santim": 30000, "is_fasting": false, "restaurant_id": "u-Minte"},
+	{"id": "d8", "name": "Fasolia", "price_santim": 20000, "is_fasting": true, "restaurant_id": "u-Minte"}
+]
