@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"golang.org/x/time/rate"
 	"io"
 	"log/slog"
 	"net/http"
@@ -180,6 +181,7 @@ func newOrderHTTPFixture(t *testing.T) *orderHTTPFixture {
 		dishes:      dishStore,
 		orders:      orderStore,
 		authService: authService,
+		globalLimiter: rate.NewLimiter(rate.Inf, 1000),
 	}
 
 	return &orderHTTPFixture{

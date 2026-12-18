@@ -28,7 +28,7 @@ func TestCreateDish_HTTPAuthorization(t *testing.T) {
 				http.MethodPost,
 				"/v1/dishes",
 				tt.token,
-				`{"name":"Special Tibs","price_santim":45000,"is_fasting":false,"restaurant_id":"restaurant-b"}`,
+				`{"name":"Special Tibs","price_santim":45000,"is_fasting":false}`,
 			)
 
 			if response.Code != tt.wantStatus {
