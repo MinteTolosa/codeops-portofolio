@@ -29,7 +29,7 @@ func (app *application) routes() http.Handler {
 	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 
 	mux.HandleFunc("GET /v1/health", app.health)
-	mux.HandleFunc("POST /v1/auth/login", app.login)
+	mux.Handle("POST /v1/auth/login", app.loginRateLimit(http.HandlerFunc(app.login)))
 	mux.HandleFunc("POST /v1/auth/refresh", app.refresh)
 
 	mux.HandleFunc("GET /v1/dishes", app.listDishes)
@@ -71,5 +71,6 @@ func (app *application) routes() http.Handler {
 		app.logRequest,
 		app.secureHeaders,
 		app.enableCORS,
+		app.rateLimit,
 	)
 }
