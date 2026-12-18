@@ -11,6 +11,7 @@
 package main
 
 import (
+	"golang.org/x/time/rate"
 	"log"
 	"log/slog"
 	"net/http"
@@ -29,11 +30,13 @@ type config struct {
 }
 
 type application struct {
-	config      config
-	logger      *slog.Logger
-	dishes      menu.DishStore
-	orders      order.Store
-	authService *auth.Service
+	config        config
+	logger        *slog.Logger
+	dishes        menu.DishStore
+	orders        order.Store
+	authService   *auth.Service
+	globalLimiter *rate.Limiter
+	loginLimiter  *ipRateLimiter
 }
 
 func main() {
@@ -84,12 +87,16 @@ func main() {
 		log.Fatal(err)
 	}
 	app := &application{
-		config:      config{origins: origins},
-		logger:      logger,
-		dishes:      dishStore,
-		orders:      order.NewMemoryStore(),
-		authService: authService,
+		config:        config{origins: origins},
+		logger:        logger,
+		dishes:        dishStore,
+		orders:        order.NewMemoryStore(),
+		authService:   authService,
+		globalLimiter: rate.NewLimiter(2, 4),
+		loginLimiter:  newIPRateLimiter(rate.Limit(5.0/60.0), 5),
 	}
+
+	app.cleanupRateLimiters()
 
 	addr := os.Getenv("API_ADDR")
 	if addr == "" {
