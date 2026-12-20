@@ -10,6 +10,33 @@ import (
 	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
 )
 
+type dishResponse struct {
+	menu.Dish
+	ImageURL string `json:"image_url,omitempty"`
+}
+
+func newDishResponse(dish menu.Dish) dishResponse {
+	response := dishResponse{
+		Dish: dish,
+	}
+
+	if dish.ImageKey != "" {
+		response.ImageURL = "/v1/dishes/" + dish.ID + "/image"
+	}
+
+	return response
+}
+
+func newDishResponses(dishes []menu.Dish) []dishResponse {
+	responses := make([]dishResponse, 0, len(dishes))
+
+	for _, dish := range dishes {
+		responses = append(responses, newDishResponse(dish))
+	}
+
+	return responses
+}
+
 // @Summary		List dishes
 // @Description	Returns a paginated list of dishes, with optional fasting and sorting filters.
 // @Tags			dishes
@@ -107,7 +134,7 @@ func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 	meta["filters"] = filters
 
 	response := envelope{
-		"data": dishes,
+		"data": newDishResponses(dishes),
 		"meta": meta,
 	}
 
@@ -136,7 +163,7 @@ func (app *application) showDish(w http.ResponseWriter, r *http.Request) {
 		app.serverError(w, r, err)
 
 	default:
-		writeJSONWithETag(w, r, http.StatusOK, envelope{"data": dish})
+		writeJSONWithETag(w, r, http.StatusOK, envelope{"data": newDishResponse(dish)})
 	}
 }
 

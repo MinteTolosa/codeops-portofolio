@@ -3,19 +3,19 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
+	"github.com/MinteTolosa/addis-eats-backend/internal/storage"
+	"github.com/MinteTolosa/addis-eats-backend/internal/user"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
-	"github.com/MinteTolosa/addis-eats-backend/internal/storage"
-	"github.com/MinteTolosa/addis-eats-backend/internal/user"
 )
 
 func createPNGUpload(t *testing.T) *bytes.Buffer {
@@ -193,4 +193,103 @@ func multipartBoundaryFromBody(t *testing.T, body []byte) string {
 	}
 
 	return line[len(prefix):]
+}
+
+func TestServeDishImage(t *testing.T) {
+	uploadDir := t.TempDir()
+
+	dishes := menu.NewMemoryStore()
+	app := &application{
+		dishes: dishes,
+		files:  storage.NewLocal(uploadDir),
+	}
+
+	// Create a test image file in storage.
+	key := "ab123.png"
+	payload := []byte("test-image-content")
+
+	err := app.files.Save(
+		context.Background(),
+		key,
+		bytes.NewReader(payload),
+	)
+	if err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	// Attach the image metadata to an existing dish.
+	dish, err := dishes.ByID("d1")
+	if err != nil {
+		t.Fatalf("ByID() error = %v", err)
+	}
+
+	dish.ImageKey = key
+	dish.ImageContentType = "image/png"
+
+	if err := dishes.Update(dish); err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+
+	req := httptest.NewRequest(
+		http.MethodGet,
+		"/v1/dishes/d1/image",
+		nil,
+	)
+	req.SetPathValue("id", "d1")
+
+	rec := httptest.NewRecorder()
+
+	app.serveDishImage(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	if rec.Header().Get("Content-Type") != "image/png" {
+		t.Errorf("unexpected Content-Type: %q", rec.Header().Get("Content-Type"))
+	}
+
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("missing nosniff security header")
+	}
+
+	if rec.Header().Get("Cache-Control") != "public, max-age=86400" {
+		t.Error("unexpected Cache-Control header")
+	}
+
+	if !bytes.Equal(rec.Body.Bytes(), payload) {
+		t.Errorf("response body = %q, want %q", rec.Body.Bytes(), payload)
+	}
+
+	// Confirm that the response body can be read.
+	if _, err := io.ReadAll(rec.Body); err != nil {
+		t.Fatalf("ReadAll() error = %v", err)
+	}
+}
+
+func TestServeDishImageNotFound(t *testing.T) {
+	app := &application{
+		dishes: menu.NewMemoryStore(),
+		files:  storage.NewLocal(t.TempDir()),
+	}
+
+	req := httptest.NewRequest(
+		http.MethodGet,
+		"/v1/dishes/d1/image",
+		nil,
+	)
+	req.SetPathValue("id", "d1")
+
+	rec := httptest.NewRecorder()
+
+	app.serveDishImage(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			rec.Code,
+			http.StatusNotFound,
+			rec.Body.String(),
+		)
+	}
 }
