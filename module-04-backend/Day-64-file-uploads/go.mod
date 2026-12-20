@@ -20,6 +20,7 @@ require (
 	github.com/josharian/intern v1.0.0 // indirect
 	github.com/mailru/easyjson v0.7.6 // indirect
 	github.com/swaggo/files v0.0.0-20220610200504-28940afbdbfe // indirect
+	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/mod v0.40.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect
