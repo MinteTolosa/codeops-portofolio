@@ -3,19 +3,22 @@ package main
 import (
 	"bytes"
 	"context"
-	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
-	"github.com/MinteTolosa/addis-eats-backend/internal/storage"
-	"github.com/MinteTolosa/addis-eats-backend/internal/user"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
+	"github.com/MinteTolosa/addis-eats-backend/internal/storage"
+	"github.com/MinteTolosa/addis-eats-backend/internal/user"
 )
 
 func createPNGUpload(t *testing.T) *bytes.Buffer {
@@ -292,4 +295,315 @@ func TestServeDishImageNotFound(t *testing.T) {
 			rec.Body.String(),
 		)
 	}
+}
+
+type imageUploadTestFile struct {
+	fieldName string
+	filename  string
+	content   []byte
+}
+
+func makeImageUploadBody(
+	t *testing.T,
+	files ...imageUploadTestFile,
+) (*bytes.Buffer, string) {
+	t.Helper()
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+
+	for _, file := range files {
+		part, err := writer.CreateFormFile(file.fieldName, file.filename)
+		if err != nil {
+			t.Fatalf("CreateFormFile() error = %v", err)
+		}
+
+		if _, err := part.Write(file.content); err != nil {
+			t.Fatalf("writing multipart file error = %v", err)
+		}
+	}
+
+	if err := writer.Close(); err != nil {
+		t.Fatalf("writer.Close() error = %v", err)
+	}
+
+	return &body, writer.FormDataContentType()
+}
+
+func performDishImageUpload(
+	t *testing.T,
+	app *application,
+	files ...imageUploadTestFile,
+) *httptest.ResponseRecorder {
+	t.Helper()
+
+	body, contentType := makeImageUploadBody(t, files...)
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/v1/dishes/d1/image",
+		body,
+	)
+	req.Header.Set("Content-Type", contentType)
+	req.SetPathValue("id", "d1")
+
+	restaurant := authenticatedUser{
+		ID:   "u-Minte",
+		Role: user.RoleRestaurant,
+	}
+
+	ctx := context.WithValue(req.Context(), authenticatedUserKey{}, restaurant)
+	req = req.WithContext(ctx)
+
+	rec := httptest.NewRecorder()
+	app.uploadDishImage(rec, req)
+
+	return rec
+}
+
+func TestUploadDishImageRejectsUnsafeContent(t *testing.T) {
+	tests := []struct {
+		name     string
+		filename string
+		content  []byte
+	}{
+		{
+			name:     "SVG file",
+			filename: "dish.svg",
+			content:  []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`),
+		},
+		{
+			name:     "script disguised as JPG",
+			filename: "dish.jpg",
+			content:  []byte("<script>alert('not an image')</script>"),
+		},
+		{
+			name:     "plain text disguised as PNG",
+			filename: "dish.png",
+			content:  []byte("This is not a real PNG image."),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := &application{
+				dishes: menu.NewMemoryStore(),
+				files:  storage.NewLocal(t.TempDir()),
+			}
+
+			rec := performDishImageUpload(
+				t,
+				app,
+				imageUploadTestFile{
+					fieldName: "image",
+					filename:  tt.filename,
+					content:   tt.content,
+				},
+			)
+
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf(
+					"status = %d, want %d; body = %s",
+					rec.Code,
+					http.StatusUnprocessableEntity,
+					rec.Body.String(),
+				)
+			}
+		})
+	}
+}
+
+func TestUploadDishImageRejectsMultipleFiles(t *testing.T) {
+	app := &application{
+		dishes: menu.NewMemoryStore(),
+		files:  storage.NewLocal(t.TempDir()),
+	}
+
+	validPNG := createPNGUpload(t)
+
+	// Extract the actual PNG bytes from the existing multipart helper.
+	_, params, err := mime.ParseMediaType(
+		"multipart/form-data; boundary=" + extractBoundary(t, validPNG),
+	)
+	if err != nil {
+		t.Fatalf("ParseMediaType() error = %v", err)
+	}
+
+	reader := multipart.NewReader(bytes.NewReader(validPNG.Bytes()), params["boundary"])
+	part, err := reader.NextPart()
+	if err != nil {
+		t.Fatalf("NextPart() error = %v", err)
+	}
+
+	imageBytes, err := io.ReadAll(part)
+	if err != nil {
+		t.Fatalf("ReadAll() error = %v", err)
+	}
+	part.Close()
+
+	rec := performDishImageUpload(
+		t,
+		app,
+		imageUploadTestFile{
+			fieldName: "image",
+			filename:  "first.png",
+			content:   imageBytes,
+		},
+		imageUploadTestFile{
+			fieldName: "image",
+			filename:  "second.png",
+			content:   imageBytes,
+		},
+	)
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			rec.Code,
+			http.StatusUnprocessableEntity,
+			rec.Body.String(),
+		)
+	}
+}
+
+func TestUploadDishImageRejectsOversizedRequest(t *testing.T) {
+	app := &application{
+		dishes: menu.NewMemoryStore(),
+		files:  storage.NewLocal(t.TempDir()),
+	}
+
+	oversizedContent := bytes.Repeat([]byte("A"), maxDishImageSize+1)
+
+	rec := performDishImageUpload(
+		t,
+		app,
+		imageUploadTestFile{
+			fieldName: "image",
+			filename:  "too-large.png",
+			content:   oversizedContent,
+		},
+	)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			rec.Code,
+			http.StatusRequestEntityTooLarge,
+			rec.Body.String(),
+		)
+	}
+}
+
+func TestUploadDishImageReplacementDeletesOldFile(t *testing.T) {
+	uploadDir := t.TempDir()
+	dishes := menu.NewMemoryStore()
+	store := storage.NewLocal(uploadDir)
+
+	app := &application{
+		dishes: dishes,
+		files:  store,
+	}
+
+	// Create the original image.
+	oldKey := "old123.png"
+	if err := store.Save(
+		context.Background(),
+		oldKey,
+		bytes.NewReader([]byte("old image")),
+	); err != nil {
+		t.Fatalf("saving old image: %v", err)
+	}
+
+	dish, err := dishes.ByID("d1")
+	if err != nil {
+		t.Fatalf("ByID() error = %v", err)
+	}
+
+	dish.ImageKey = oldKey
+	dish.ImageContentType = "image/png"
+
+	if err := dishes.Update(dish); err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+
+	// Upload a replacement.
+	rec := performDishImageUpload(
+		t,
+		app,
+		imageUploadTestFile{
+			fieldName: "image",
+			filename:  "replacement.png",
+			content:   extractPNGBytesForTest(t),
+		},
+	)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf(
+			"replacement status = %d, want %d; body = %s",
+			rec.Code,
+			http.StatusOK,
+			rec.Body.String(),
+		)
+	}
+
+	updatedDish, err := dishes.ByID("d1")
+	if err != nil {
+		t.Fatalf("ByID() after replacement error = %v", err)
+	}
+
+	if updatedDish.ImageKey == "" || updatedDish.ImageKey == oldKey {
+		t.Fatalf("expected a new image key, got %q", updatedDish.ImageKey)
+	}
+
+	// The previous image must no longer exist.
+	if _, err := store.Open(context.Background(), oldKey); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("old image should be deleted, Open() error = %v", err)
+	}
+
+	// The replacement must exist.
+	newFile, err := store.Open(context.Background(), updatedDish.ImageKey)
+	if err != nil {
+		t.Fatalf("new image should exist, Open() error = %v", err)
+	}
+	newFile.Close()
+
+	// The GET endpoint must serve the replacement.
+	getReq := httptest.NewRequest(
+		http.MethodGet,
+		"/v1/dishes/d1/image",
+		nil,
+	)
+	getReq.SetPathValue("id", "d1")
+
+	getRec := httptest.NewRecorder()
+	app.serveDishImage(getRec, getReq)
+
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET status = %d, want %d", getRec.Code, http.StatusOK)
+	}
+
+	if getRec.Body.Len() == 0 {
+		t.Fatal("expected replacement image response to have a body")
+	}
+}
+
+func extractPNGBytesForTest(t *testing.T) []byte {
+	t.Helper()
+
+	body := createPNGUpload(t)
+	boundary := extractBoundary(t, body)
+
+	reader := multipart.NewReader(bytes.NewReader(body.Bytes()), boundary)
+	part, err := reader.NextPart()
+	if err != nil {
+		t.Fatalf("NextPart() error = %v", err)
+	}
+	defer part.Close()
+
+	content, err := io.ReadAll(part)
+	if err != nil {
+		t.Fatalf("ReadAll() error = %v", err)
+	}
+
+	return content
 }
