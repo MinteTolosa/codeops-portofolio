@@ -22,6 +22,7 @@ import (
 	"github.com/MinteTolosa/addis-eats-backend/internal/auth"
 	"github.com/MinteTolosa/addis-eats-backend/internal/menu"
 	"github.com/MinteTolosa/addis-eats-backend/internal/order"
+	"github.com/MinteTolosa/addis-eats-backend/internal/storage"
 	"github.com/MinteTolosa/addis-eats-backend/internal/user"
 )
 
@@ -34,6 +35,7 @@ type application struct {
 	logger        *slog.Logger
 	dishes        menu.DishStore
 	orders        order.Store
+	files         storage.Store
 	authService   *auth.Service
 	globalLimiter *rate.Limiter
 	loginLimiter  *ipRateLimiter
@@ -65,6 +67,13 @@ func main() {
 		log.Fatal(err)
 	}
 
+	uploadDir := os.Getenv("UPLOAD_DIR")
+	if uploadDir == "" {
+		uploadDir = "uploads"
+	}
+
+	fileStore := storage.NewLocal(uploadDir)
+
 	jwtSecret := os.Getenv("JWT_SECRET")
 
 	if jwtSecret == "" {
@@ -91,6 +100,7 @@ func main() {
 		logger:        logger,
 		dishes:        dishStore,
 		orders:        order.NewMemoryStore(),
+		files:         fileStore,
 		authService:   authService,
 		globalLimiter: rate.NewLimiter(2, 4),
 		loginLimiter:  newIPRateLimiter(rate.Limit(5.0/60.0), 5),

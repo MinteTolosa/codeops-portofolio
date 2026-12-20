@@ -6,11 +6,13 @@ import (
 )
 
 type Dish struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	PriceSantim  int    `json:"price_santim"`
-	IsFasting    bool   `json:"is_fasting"`
-	RestaurantID string `json:"restaurant_id"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	PriceSantim      int    `json:"price_santim"`
+	IsFasting        bool   `json:"is_fasting"`
+	RestaurantID     string `json:"restaurant_id"`
+	ImageKey         string `json:"image_key,omitempty"`
+	ImageContentType string `json:"image_content_type,omitempty"`
 }
 
 type DishReader interface {
