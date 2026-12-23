@@ -14,7 +14,13 @@ import (
 	texttemplate "text/template"
 )
 
-//go:embed templates/order_confirmed.html templates/order_confirmed.txt templates/order_confirmed.subject
+type RestaurantNewOrderData struct {
+	OrderID     string
+	Area        string
+	TotalSantim int
+}
+
+//go:embed templates/order_confirmed.html templates/order_confirmed.txt templates/order_confirmed.subject templates/restaurant_new_order.html templates/restaurant_new_order.subject
 var templateFiles embed.FS
 
 type OrderConfirmationData struct {
@@ -30,9 +36,12 @@ type RenderedEmail struct {
 }
 
 type Templates struct {
-	subject string
-	html    *htmltemplate.Template
-	text    *texttemplate.Template
+	subject           string
+	html              *htmltemplate.Template
+	text              *texttemplate.Template
+	restaurantSubject string
+	restaurantHTML    *htmltemplate.Template
+	restaurantText    *texttemplate.Template
 }
 
 func NewTemplates() (*Templates, error) {
@@ -47,6 +56,28 @@ func NewTemplates() (*Templates, error) {
 		templateFiles,
 		"templates/order_confirmed.html",
 	)
+
+	restaurantSubjectBytes, err := templateFiles.ReadFile(
+		"templates/restaurant_new_order.subject",
+	)
+	if err != nil {
+		return nil, fmt.Errorf("read restaurant email subject: %w", err)
+	}
+
+	restaurantHTML, err := htmltemplate.ParseFS(
+		templateFiles,
+		"templates/restaurant_new_order.html",
+	)
+	if err != nil {
+		return nil, fmt.Errorf("parse restaurant HTML template: %w", err)
+	}
+
+	restaurantText, err := texttemplate.New("restaurant_new_order.txt").Parse(
+		"New order {{.OrderID}}\nArea: {{.Area}}\nTotal: {{.TotalSantim}} santim\n",
+	)
+	if err != nil {
+		return nil, fmt.Errorf("parse restaurant text template: %w", err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("parse HTML email template: %w", err)
 	}
@@ -60,9 +91,12 @@ func NewTemplates() (*Templates, error) {
 	}
 
 	return &Templates{
-		subject: strings.TrimSpace(string(subjectBytes)),
-		html:    htmlTpl,
-		text:    textTpl,
+		subject:           strings.TrimSpace(string(subjectBytes)),
+		html:              htmlTpl,
+		text:              textTpl,
+		restaurantSubject: strings.TrimSpace(string(restaurantSubjectBytes)),
+		restaurantHTML:    restaurantHTML,
+		restaurantText:    restaurantText,
 	}, nil
 }
 
@@ -156,4 +190,32 @@ func BuildMIME(email RenderedEmail) ([]byte, error) {
 	}
 
 	return message.Bytes(), nil
+}
+
+func (t *Templates) RenderRestaurantNewOrder(
+	data RestaurantNewOrderData,
+) (RenderedEmail, error) {
+	var htmlBuffer bytes.Buffer
+
+	if err := t.restaurantHTML.Execute(&htmlBuffer, data); err != nil {
+		return RenderedEmail{}, fmt.Errorf(
+			"render restaurant HTML email: %w",
+			err,
+		)
+	}
+
+	var textBuffer bytes.Buffer
+
+	if err := t.restaurantText.Execute(&textBuffer, data); err != nil {
+		return RenderedEmail{}, fmt.Errorf(
+			"render restaurant text email: %w",
+			err,
+		)
+	}
+
+	return RenderedEmail{
+		Subject:   t.restaurantSubject,
+		PlainText: textBuffer.String(),
+		HTML:      htmlBuffer.String(),
+	}, nil
 }

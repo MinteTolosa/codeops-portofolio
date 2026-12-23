@@ -48,16 +48,39 @@ func (n *SMTPNotifier) Send(ctx context.Context, notification Notification) erro
 		return fmt.Errorf("email address contains invalid characters")
 	}
 
-	if notification.Template != "order.confirmed" {
-		return fmt.Errorf("unsupported email template: %s", notification.Template)
-	}
+	var email RenderedEmail
 
-	email, err := n.templates.RenderOrderConfirmation(OrderConfirmationData{
-		OrderID: fmt.Sprint(notification.Data["order_id"]),
-		Area:    fmt.Sprint(notification.Data["area"]),
-	})
-	if err != nil {
-		return fmt.Errorf("render order confirmation: %w", err)
+	switch notification.Template {
+	case "order.confirmed":
+		email, err = n.templates.RenderOrderConfirmation(
+			OrderConfirmationData{
+				OrderID: fmt.Sprint(notification.Data["order_id"]),
+				Area:    fmt.Sprint(notification.Data["area"]),
+			},
+		)
+		if err != nil {
+			return fmt.Errorf("render order confirmation: %w", err)
+		}
+
+	case "restaurant.new_order":
+		totalSantim, ok := notification.Data["total_santim"].(int)
+		if !ok {
+			return fmt.Errorf("restaurant notification has invalid total")
+		}
+
+		email, err = n.templates.RenderRestaurantNewOrder(
+			RestaurantNewOrderData{
+				OrderID:     fmt.Sprint(notification.Data["order_id"]),
+				Area:        fmt.Sprint(notification.Data["area"]),
+				TotalSantim: totalSantim,
+			},
+		)
+		if err != nil {
+			return fmt.Errorf("render restaurant notification: %w", err)
+		}
+
+	default:
+		return fmt.Errorf("unsupported email template: %s", notification.Template)
 	}
 
 	mimeMessage, err := BuildMIME(email)

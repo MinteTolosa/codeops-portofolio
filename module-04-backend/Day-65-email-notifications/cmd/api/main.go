@@ -7,7 +7,6 @@
 // @in header
 // @name Authorization
 // @description Enter "Bearer" followed by a space and your JWT access token.
-
 package main
 
 import (
@@ -44,6 +43,7 @@ type application struct {
 	orders              order.Store
 	files               storage.Store
 	authService         *auth.Service
+	users               *user.Store
 	globalLimiter       *rate.Limiter
 	loginLimiter        *ipRateLimiter
 	notifier            notify.Notifier
@@ -117,6 +117,7 @@ func main() {
 		orders:        order.NewMemoryStore(),
 		files:         fileStore,
 		authService:   authService,
+		users:         userStore,
 		globalLimiter: rate.NewLimiter(2, 4),
 		loginLimiter:  newIPRateLimiter(rate.Limit(5.0/60.0), 5),
 		notifier:      notify.NewLogNotifier(logger),

@@ -254,11 +254,35 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 			Template: "order.confirmed",
 			Data: map[string]any{
 				"order_id": o.ID,
-				"area":     in.Area,
+				"area":     o.Area,
 			},
 		})
-	}
 
+		// Look up the restaurant independently.
+		restaurant, err := app.users.ByID(o.RestaurantID)
+		if err != nil {
+			app.logger.Error(
+				"could not find restaurant notification recipient",
+				"restaurant_id", o.RestaurantID,
+				"order_id", o.ID,
+				"error", err,
+			)
+		} else {
+			// Notify the restaurant separately.
+			app.sendNotificationInBackground(notify.Notification{
+				To: notify.Recipient{
+					UserID: restaurant.ID,
+					Phone:  restaurant.Phone,
+				},
+				Template: "restaurant.new_order",
+				Data: map[string]any{
+					"order_id":     o.ID,
+					"area":         o.Area,
+					"total_santim": o.Total,
+				},
+			})
+		}
+	}
 	w.Header().Set("Location", "/v1/orders/"+o.ID)
 	writeJSON(w, http.StatusCreated, envelope{"data": o})
 }

@@ -98,3 +98,37 @@ func TestHTMLTemplateEscapesDishName(t *testing.T) {
 		t.Error("plain-text email should preserve the original dish name")
 	}
 }
+
+func TestRenderRestaurantNewOrder(t *testing.T) {
+	templates, err := NewTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	email, err := templates.RenderRestaurantNewOrder(
+		RestaurantNewOrderData{
+			OrderID:     "ORD-123",
+			Area:        "Bole",
+			TotalSantim: 45000,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if email.Subject == "" {
+		t.Error("expected restaurant email subject")
+	}
+
+	if !strings.Contains(email.PlainText, "ORD-123") {
+		t.Error("plain text email should contain order ID")
+	}
+
+	if !strings.Contains(email.HTML, "Bole") {
+		t.Error("HTML email should contain delivery area")
+	}
+
+	if !strings.Contains(email.PlainText, "45000") {
+		t.Error("plain text email should contain order total")
+	}
+}

@@ -21,6 +21,17 @@ import (
 	"github.com/MinteTolosa/addis-eats-backend/internal/validator"
 )
 
+type recordingNotifier struct {
+	notifications []notify.Notification
+}
+
+func (n *recordingNotifier) Send(
+	_ context.Context,
+	notification notify.Notification,
+) error {
+	n.notifications = append(n.notifications, notification)
+	return nil
+}
 func TestPhoneNormalisationAndValidation(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -198,6 +209,7 @@ func newOrderHTTPFixture(t *testing.T) *orderHTTPFixture {
 		dishes:        dishStore,
 		orders:        orderStore,
 		authService:   authService,
+		users:         userStore,
 		globalLimiter: rate.NewLimiter(rate.Inf, 1000),
 		outbox:        notify.NewOutbox(),
 	}
@@ -499,5 +511,90 @@ func TestUpdateOrder_HTTPAuthorization(t *testing.T) {
 				t.Errorf("status = %d, want %d; body: %s", got.Code, tt.wantStatus, got.Body.String())
 			}
 		})
+	}
+}
+
+func TestCreateOrderNotifiesCustomerAndRestaurant(t *testing.T) {
+	f := newOrderHTTPFixture(t)
+
+	err := f.dishes.Create(menu.Dish{
+		ID:           "restaurant-a-dish",
+		Name:         "Special Tibs",
+		PriceSantim:  45000,
+		RestaurantID: "restaurant-a",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	notifier := &recordingNotifier{}
+	f.app.notifier = notifier
+
+	body := `{
+        "area": "Bole",
+        "phone": "0911223344",
+        "dish_ids": ["restaurant-a-dish"]
+    }`
+
+	got := f.request(
+		http.MethodPost,
+		"/v1/orders",
+		f.tokens["customer-a"],
+		body,
+	)
+
+	if got.Code != http.StatusCreated {
+		t.Fatalf(
+			"status = %d, want %d; body: %s",
+			got.Code,
+			http.StatusCreated,
+			got.Body.String(),
+		)
+	}
+
+	f.app.waitForNotifications()
+
+	if len(notifier.notifications) != 2 {
+		t.Fatalf(
+			"notifications = %d, want 2",
+			len(notifier.notifications),
+		)
+	}
+
+	notifications := make(map[string]notify.Notification)
+
+	for _, n := range notifier.notifications {
+		notifications[n.Template] = n
+	}
+
+	customer, ok := notifications["order.confirmed"]
+	if !ok {
+		t.Fatal("customer confirmation notification was not sent")
+	}
+
+	restaurant, ok := notifications["restaurant.new_order"]
+	if !ok {
+		t.Fatal("restaurant notification was not sent")
+	}
+
+	if customer.To.UserID != "customer-a" {
+		t.Errorf("customer recipient = %q, want customer-a", customer.To.UserID)
+	}
+
+	if restaurant.To.UserID != "restaurant-a" {
+		t.Errorf("restaurant recipient = %q, want restaurant-a", restaurant.To.UserID)
+	}
+
+	if restaurant.Data["area"] != "Bole" {
+		t.Errorf("restaurant area = %v, want Bole", restaurant.Data["area"])
+	}
+
+	if restaurant.Data["total_santim"] != 47250 {
+		{
+			t.Errorf(
+				"restaurant total = %v, want 47250",
+				restaurant.Data["total_santim"],
+			)
+		}
 	}
 }
