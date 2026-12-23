@@ -51,9 +51,8 @@ type application struct {
 	notificationMu      sync.Mutex
 	activeNotifications map[string]struct{}
 	sentNotifications   map[string]struct{}
-	outbox       *notify.Outbox
-	workerOnce   sync.Once
-	workerCancel context.CancelFunc
+	outbox              *notify.Outbox
+	workerOnce          sync.Once
 }
 
 func main() {
@@ -110,19 +109,19 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	
+
 	app := &application{
-    config:        config{origins: origins},
-    logger:        logger,
-    dishes:        dishStore,
-    orders:        order.NewMemoryStore(),
-    files:         fileStore,
-    authService:   authService,
-    globalLimiter: rate.NewLimiter(2, 4),
-    loginLimiter:  newIPRateLimiter(rate.Limit(5.0/60.0), 5),
-    notifier:      notify.NewLogNotifier(logger),
-    outbox:        notify.NewOutbox(),
-}
+		config:        config{origins: origins},
+		logger:        logger,
+		dishes:        dishStore,
+		orders:        order.NewMemoryStore(),
+		files:         fileStore,
+		authService:   authService,
+		globalLimiter: rate.NewLimiter(2, 4),
+		loginLimiter:  newIPRateLimiter(rate.Limit(5.0/60.0), 5),
+		notifier:      notify.NewLogNotifier(logger),
+		outbox:        notify.NewOutbox(),
+	}
 	app.cleanupRateLimiters()
 
 	addr := os.Getenv("API_ADDR")

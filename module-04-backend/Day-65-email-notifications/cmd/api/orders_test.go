@@ -199,6 +199,7 @@ func newOrderHTTPFixture(t *testing.T) *orderHTTPFixture {
 		orders:        orderStore,
 		authService:   authService,
 		globalLimiter: rate.NewLimiter(rate.Inf, 1000),
+		outbox:        notify.NewOutbox(),
 	}
 
 	return &orderHTTPFixture{

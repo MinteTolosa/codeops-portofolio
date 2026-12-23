@@ -2,8 +2,11 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"sync"
 )
+
+var ErrOutboxClosed = errors.New("notification outbox is closed")
 
 type OutboxItem struct {
 	Key          string
@@ -15,6 +18,7 @@ type Outbox struct {
 	pending []OutboxItem
 	known   map[string]struct{}
 	wake    chan struct{}
+	closed  bool
 }
 
 func NewOutbox() *Outbox {
@@ -24,10 +28,13 @@ func NewOutbox() *Outbox {
 	}
 }
 
-// Enqueue adds a notification unless the same key is already pending.
 func (o *Outbox) Enqueue(key string, notification Notification) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+
+	if o.closed {
+		return false
+	}
 
 	if _, exists := o.known[key]; exists {
 		return false
@@ -39,7 +46,6 @@ func (o *Outbox) Enqueue(key string, notification Notification) bool {
 		Notification: notification,
 	})
 
-	// Wake the worker without blocking if it is already awake.
 	select {
 	case o.wake <- struct{}{}:
 	default:
@@ -48,8 +54,6 @@ func (o *Outbox) Enqueue(key string, notification Notification) bool {
 	return true
 }
 
-// Next returns the oldest pending notification.
-// It does not remove it: failed notifications must remain pending.
 func (o *Outbox) Next(ctx context.Context) (OutboxItem, error) {
 	for {
 		o.mu.Lock()
@@ -58,6 +62,11 @@ func (o *Outbox) Next(ctx context.Context) (OutboxItem, error) {
 			item := o.pending[0]
 			o.mu.Unlock()
 			return item, nil
+		}
+
+		if o.closed {
+			o.mu.Unlock()
+			return OutboxItem{}, ErrOutboxClosed
 		}
 
 		o.mu.Unlock()
@@ -70,7 +79,6 @@ func (o *Outbox) Next(ctx context.Context) (OutboxItem, error) {
 	}
 }
 
-// MarkSent removes a notification only after successful delivery.
 func (o *Outbox) MarkSent(key string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -84,10 +92,32 @@ func (o *Outbox) MarkSent(key string) {
 	}
 }
 
-// PendingCount reports how many notifications are waiting.
 func (o *Outbox) PendingCount() int {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
 	return len(o.pending)
+}
+
+func (o *Outbox) Close() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	if o.closed {
+		return
+	}
+
+	o.closed = true
+
+	select {
+	case o.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (o *Outbox) IsClosed() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	return o.closed
 }

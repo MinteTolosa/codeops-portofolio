@@ -2,14 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
-	"testing"
-	"time"
-	"errors"
 	"net"
 	"sync/atomic"
-	
+	"testing"
+	"time"
 
 	"github.com/MinteTolosa/addis-eats-backend/internal/notify"
 )
@@ -46,6 +45,7 @@ func newTestApplication(notifier notify.Notifier) *application {
 	return &application{
 		logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 		notifier: notifier,
+		outbox:   notify.NewOutbox(),
 	}
 }
 
@@ -106,90 +106,91 @@ func TestWaitForNotificationsWaitsForActiveWorker(t *testing.T) {
 		t.Fatal("wait did not finish after the notification completed")
 	}
 }
+
 type sequenceNotifier struct {
-    calls    atomic.Int32
-    failures int32
-    err      error
+	calls    atomic.Int32
+	failures int32
+	err      error
 }
 
 func (n *sequenceNotifier) Send(
-    _ context.Context,
-    _ notify.Notification,
+	_ context.Context,
+	_ notify.Notification,
 ) error {
-    call := n.calls.Add(1)
+	call := n.calls.Add(1)
 
-    if call <= n.failures {
-        return n.err
-    }
+	if call <= n.failures {
+		return n.err
+	}
 
-    return nil
+	return nil
 }
 
 func TestNotificationRetriesTemporaryFailures(t *testing.T) {
-    notifier := &sequenceNotifier{
-        failures: 2,
-        err:      &net.DNSError{IsTimeout: true},
-    }
+	notifier := &sequenceNotifier{
+		failures: 2,
+		err:      &net.DNSError{IsTimeout: true},
+	}
 
-    app := newTestApplication(notifier)
+	app := newTestApplication(notifier)
 
-    app.sendNotificationInBackground(notify.Notification{
-        Template: "order.confirmed",
-        Data: map[string]any{
-            "order_id": "ORD-RETRY-001",
-        },
-    })
+	app.sendNotificationInBackground(notify.Notification{
+		Template: "order.confirmed",
+		Data: map[string]any{
+			"order_id": "ORD-RETRY-001",
+		},
+	})
 
-    app.waitForNotifications()
+	app.waitForNotifications()
 
-    if got := notifier.calls.Load(); got != 3 {
-        t.Fatalf("expected 3 attempts, got %d", got)
-    }
+	if got := notifier.calls.Load(); got != 3 {
+		t.Fatalf("expected 3 attempts, got %d", got)
+	}
 
-    if len(app.sentNotifications) != 1 {
-        t.Fatal("expected successful notification to be recorded")
-    }
+	if len(app.sentNotifications) != 1 {
+		t.Fatal("expected successful notification to be recorded")
+	}
 }
 
 func TestNotificationDoesNotRetryPermanentFailure(t *testing.T) {
-    notifier := &sequenceNotifier{
-        failures: 4,
-        err:      errors.New("invalid recipient"),
-    }
+	notifier := &sequenceNotifier{
+		failures: 4,
+		err:      errors.New("invalid recipient"),
+	}
 
-    app := newTestApplication(notifier)
+	app := newTestApplication(notifier)
 
-    app.sendNotificationInBackground(notify.Notification{
-        Template: "order.confirmed",
-        Data: map[string]any{
-            "order_id": "ORD-PERMANENT-001",
-        },
-    })
+	app.sendNotificationInBackground(notify.Notification{
+		Template: "order.confirmed",
+		Data: map[string]any{
+			"order_id": "ORD-PERMANENT-001",
+		},
+	})
 
-    app.waitForNotifications()
+	app.waitForNotifications()
 
-    if got := notifier.calls.Load(); got != 1 {
-        t.Fatalf("expected 1 attempt, got %d", got)
-    }
+	if got := notifier.calls.Load(); got != 1 {
+		t.Fatalf("expected 1 attempt, got %d", got)
+	}
 }
 
 func TestDuplicateNotificationIsSentOnlyOnce(t *testing.T) {
-    notifier := &sequenceNotifier{}
-    app := newTestApplication(notifier)
+	notifier := &sequenceNotifier{}
+	app := newTestApplication(notifier)
 
-    notification := notify.Notification{
-        Template: "order.confirmed",
-        Data: map[string]any{
-            "order_id": "ORD-DUPLICATE-001",
-        },
-    }
+	notification := notify.Notification{
+		Template: "order.confirmed",
+		Data: map[string]any{
+			"order_id": "ORD-DUPLICATE-001",
+		},
+	}
 
-    app.sendNotificationInBackground(notification)
-    app.sendNotificationInBackground(notification)
+	app.sendNotificationInBackground(notification)
+	app.sendNotificationInBackground(notification)
 
-    app.waitForNotifications()
+	app.waitForNotifications()
 
-    if got := notifier.calls.Load(); got != 1 {
-        t.Fatalf("expected 1 notification, got %d", got)
-    }
+	if got := notifier.calls.Load(); got != 1 {
+		t.Fatalf("expected 1 notification, got %d", got)
+	}
 }
