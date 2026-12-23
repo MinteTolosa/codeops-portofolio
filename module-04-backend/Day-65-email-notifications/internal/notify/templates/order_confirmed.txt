@@ -1,0 +1,9 @@
+Thank you for ordering from Addis Eats!
+
+Your order has been successfully received.
+
+Order ID: {{.OrderID}}
+Delivery Area: {{.Area}}
+Dish: {{.DishName}}
+
+We appreciate your business!
