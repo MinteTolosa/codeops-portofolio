@@ -1,0 +1,74 @@
+### Addis Eats API — HTTP requests
+
+@baseUrl = http://localhost:8080
+@dishId = d1
+@orderId = REPLACE_WITH_ORDER_ID_FROM_CREATE_RESPONSE
+
+### 1. Health check
+GET {{baseUrl}}/v1/health
+
+### 2. List all dishes
+GET {{baseUrl}}/v1/dishes
+
+### 3. List fasting dishes with pagination and sorting
+GET {{baseUrl}}/v1/dishes?page=1&limit=10&fasting=true&sort=price
+
+### 4. Invalid dish-list query (expect 400)
+GET {{baseUrl}}/v1/dishes?page=0
+
+### 5. Get one dish
+GET {{baseUrl}}/v1/dishes/{{dishId}}
+
+### 6. Get a dish that does not exist (expect 404)
+GET {{baseUrl}}/v1/dishes/unknown-dish
+
+### 7. Create an order
+POST {{baseUrl}}/v1/orders
+Content-Type: application/json
+
+{
+  "area": "Bole",
+  "phone": "0911223344",
+  "dish_ids": ["d1", "d2"]
+}
+
+### 8. Create an invalid order (expect 422)
+POST {{baseUrl}}/v1/orders
+Content-Type: application/json
+
+{
+  "area": "Ayat",
+  "phone": "9112233",
+  "dish_ids": ["d1", "d1"]
+}
+
+### 9. Get an order
+# First create an order using request 7.
+# Copy its returned data.id into @orderId above.
+GET {{baseUrl}}/v1/orders/{{orderId}}
+
+### 10. Update order status
+# Use the order ID returned by request 7.
+PATCH {{baseUrl}}/v1/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "status": "accepted"
+}
+
+### 11. Try an invalid order status (expect 422)
+PATCH {{baseUrl}}/v1/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "status": "flying"
+}
+
+### 12. Try an invalid order transition (expect 409)
+# Use an order whose current status does not allow the requested transition.
+PATCH {{baseUrl}}/v1/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "status": "delivered"
+}
