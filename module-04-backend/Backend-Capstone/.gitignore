@@ -1,0 +1,20 @@
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Local uploads
+/uploads/
+
+# Go build outputs
+/bin/
+/build/
+*.exe
+*.test
+*.out
+coverage.txt
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store

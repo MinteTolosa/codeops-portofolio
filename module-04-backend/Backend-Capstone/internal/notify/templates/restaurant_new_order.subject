@@ -1,0 +1,12 @@
+Hello Restaurant,
+
+You have received a new order.
+
+Order ID: {{.OrderID}}
+Delivery Area: {{.Area}}
+Order Total: {{.TotalSantim}} santim
+
+Please check your restaurant dashboard to review the order.
+
+Thank you,
+Addis Eats
